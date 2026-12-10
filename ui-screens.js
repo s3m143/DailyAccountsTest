@@ -13,8 +13,32 @@ function dmy(s) { const p = String(s).slice(0, 10).split('-'); return p.length =
 function opts(list, sel) { return list.map(x => '<option value="' + esc(x) + '"' + (x === sel ? ' selected' : '') + '>' + esc(x) + '</option>').join(''); }
 function fld(label, inner) { return '<label class="f">' + label + '</label>' + inner; }
 function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 2600); }
-function modal(h) { $('sheet').innerHTML = h; $('ov').classList.add('show'); }
-function closeModal() { $('ov').classList.remove('show'); }
+/* ---------- back button: every screen and popup is a history step ---------- */
+let pendingBack = false;
+function snap() { return { tab: tab, curPerson: curPerson, recAcc: recAcc, recMonth: recMonth, recQ: recQ }; }
+function pushNav() {
+  const s = snap();
+  if (history.state && JSON.stringify(history.state) === JSON.stringify(s)) return;
+  history.pushState(s, '');
+}
+function modal(h) {
+  $('sheet').innerHTML = h;
+  if (!$('ov').classList.contains('show')) history.pushState(Object.assign(snap(), { modal: true }), '');
+  $('ov').classList.add('show');
+}
+function closeModal() {
+  if (!$('ov').classList.contains('show')) return;
+  $('ov').classList.remove('show');
+  if (history.state && history.state.modal) { pendingBack = true; history.back(); }
+}
+window.addEventListener('popstate', e => {
+  if (pendingBack) { pendingBack = false; return; }
+  if ($('ov').classList.contains('show')) { $('ov').classList.remove('show'); return; }
+  const st = e.state;
+  if (!st || st.modal) return;
+  tab = st.tab || 'home'; curPerson = st.curPerson || ''; recAcc = st.recAcc || ''; recMonth = st.recMonth || ''; recQ = st.recQ || '';
+  render(); window.scrollTo(0, 0);
+});
 function showErr(m) { if ($('err')) $('err').textContent = m; else toast(m); }
 
 /* ---------- data ---------- */
@@ -95,7 +119,7 @@ function budgetCalc(b) {
 }
 
 /* ---------- screens ---------- */
-function go(t) { tab = t; render(); window.scrollTo(0, 0); }
+function go(t) { tab = t; render(); window.scrollTo(0, 0); pushNav(); }
 
 function viewAccount(id) {
   const a = D.accounts.find(x => x.ID === id);
@@ -193,8 +217,12 @@ function drawRecList() {
   else h = '<div class="hint">' + list.length + (list.length === 1 ? ' record' : ' records') + ' | Income ' + inr(inc) + ' | Expense ' + inr(exp) + '</div>';
   let cur = '';
   const rb = recAcc ? runBal(recAcc) : null;
+  const acc = recAcc ? D.accounts.find(a => a.Name === recAcc) : null;
+  let sd = [], sp = 0;
+  if (acc && acc.Type === 'Credit Card' && num(acc.BillingDay) && !recQ.trim() && list.length) sd = stmtDates(acc, String(list[list.length - 1].Date).slice(0, 10));
   list.forEach(r => {
     const d = String(r.Date).slice(0, 10);
+    while (sp < sd.length && sd[sp] >= d) { h += stmtMark(acc, sd[sp]); sp++; }
     if (d !== cur) { cur = d; h += '<div class="dayh">' + dmy(d) + '</div>'; }
     h += recRow(r, false, recAcc, rb && rb[r.ID] !== undefined ? balText(recAcc, rb[r.ID]) : '');
   });
@@ -247,6 +275,27 @@ function stmtCycle(day) {
   const pe = mk(e.getFullYear(), e.getMonth() - 1);
   const ppe = mk(pe.getFullYear(), pe.getMonth() - 1);
   return { cur: [ymd(nx(pe)), ymd(e)], prev: [ymd(nx(ppe)), ymd(pe)] };
+}
+
+// past statement dates of a card, newest first, going back until `minDate`
+function stmtDates(a, minDate) {
+  const day = num(a.BillingDay), out = [];
+  if (!day) return out;
+  let d = new Date(stmtCycle(day).prev[1] + 'T00:00:00');
+  for (let i = 0; i < 120; i++) {
+    const s = ymd(d);
+    out.push(s);
+    if (s < minDate) break;
+    const y = d.getFullYear(), m = d.getMonth() - 1;
+    d = new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()));
+  }
+  return out;
+}
+
+// line shown between two statements in the records list
+function stmtMark(a, B) {
+  const bal = Math.max(0, -balOn(a.Name, B));
+  return '<div class="stmark"><span>Statement closed ' + dmy(B) + ' | ' + inr(bal) + '</span><small>Entries above this line belong to the next statement</small></div>';
 }
 
 function spendOn(acc, s, e) {

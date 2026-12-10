@@ -42,6 +42,7 @@ function peopleCard() {
 }
 
 function viewPerson(id) { curPerson = id; go('people'); }
+function personBack() { if (history.state && history.state.curPerson) history.back(); else { curPerson = ''; render(); } }
 
 function personRow(x) {
   const b = x.bal, p = x.p;
@@ -81,7 +82,7 @@ function ledgerRow(r) {
 
 function rPersonDetail(v) {
   const x = personBalances()[curPerson], p = x.p, b = x.bal;
-  let h = '<button class="link" onclick="curPerson=\'\';render()">&larr; All people</button>';
+  let h = '<button class="link" onclick="personBack()">&larr; All people</button>';
   h += '<div class="card"><div class="row"><b>' + esc(p.Name) + '</b><button class="link" onclick="openPerson(\'' + p.ID + '\')">Edit</button></div>';
   if (p.Phone || p.Note) h += '<div class="sub">' + esc([String(p.Phone || '').trim(), String(p.Note || '').trim()].filter(Boolean).join(' | ')) + '</div>';
   h += '<div class="lbl">' + (b > 0.004 ? 'Owes you' : b < -0.004 ? 'You owe' : 'Balance') + '</div><div class="big ' + (b > 0.004 ? 'inc' : b < -0.004 ? 'neg' : '') + '">' + (Math.abs(b) < 0.005 ? 'Settled' : inr(Math.abs(b))) + '</div>';

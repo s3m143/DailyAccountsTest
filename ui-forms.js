@@ -195,7 +195,7 @@ function openSettings() {
     fld('Secret key', '<input type="password" id="s_key" value="' + esc(c.key) + '" autocomplete="off">') +
     '<div class="hint">Last sync: ' + (last ? new Date(last).toLocaleString('en-IN') : 'never') + ' | Pending: ' + pendingCount() + '</div>' +
     '<div id="err" class="err"></div><button class="btn" id="sv" onclick="saveSettings()">Save and sync now</button>' +
-    '<button class="btn add" onclick="exportBackup()">Download backup file</button>');
+    '<button class="btn add" onclick="exportBackup()">Download backup file</button>' + lockSettingsHtml());
 }
 
 async function saveSettings() {
@@ -213,7 +213,9 @@ async function saveSettings() {
 (async function boot() {
   try { DB = await openDB(); await loadAll(); }
   catch (e) { $('view').innerHTML = '<div class="empty">Storage error: ' + esc(e.message || e) + '</div>'; return; }
-  render(); updateStatus();
+  history.replaceState(snap(), '');
+  if (pinSet()) lockNow(); else render();
+  updateStatus();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
   syncNow(false);
